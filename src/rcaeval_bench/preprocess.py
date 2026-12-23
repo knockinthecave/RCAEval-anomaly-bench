@@ -6,13 +6,14 @@ import pandas as pd
 from rcaeval_bench.data import metric_kind
 
 BASELINE_SECONDS = 120
-CLIP = 20.0
+CLIP = 20.0  # primary results
+SENSITIVITY_CLIPS = (50.0, 100.0)  # reported next to them
 UNIT_FLOOR = 1.0
 RELATIVE_FLOOR = 0.05
 EPSILON = 1e-6
 
 
-def normalize(data: pd.DataFrame) -> pd.DataFrame:
+def normalize(data: pd.DataFrame, clip: float = CLIP) -> pd.DataFrame:
     """Return clipped z-scores using only the baseline rows for mean and spread.
 
     Columns with no value at all in the baseline cannot be scaled and are dropped.
@@ -30,4 +31,4 @@ def normalize(data: pd.DataFrame) -> pd.DataFrame:
             floor[column] = UNIT_FLOOR
 
     scale = np.maximum(std, floor)
-    return ((data[baseline.columns] - mean) / scale).clip(-CLIP, CLIP)
+    return ((data[baseline.columns] - mean) / scale).clip(-clip, clip)
