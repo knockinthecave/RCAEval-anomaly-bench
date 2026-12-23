@@ -1,11 +1,13 @@
+"""데이터 읽기와 전처리 테스트: 정리 규칙, 정규화, 미래 값 누수가 없는지 확인한다."""
+
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from rcaeval_bench.data import iter_case_dirs, load_case, metric_kind
-from rcaeval_bench.preprocess import BASELINE_SECONDS, CLIP, normalize
+from dataset.loader import iter_case_dirs, load_case, metric_kind
+from dataset.preprocess import BASELINE_SECONDS, CLIP, normalize
 
 DATA_ROOT = Path(__file__).parents[1] / "data"
 
@@ -53,7 +55,7 @@ def test_load_case_applies_cleaning_rules(tmp_path):
     assert list(case.data.index) == [1000, 1001, 1002]
     assert list(case.data.columns) == ["a_cpu", "a_error"]
     assert case.data["a_cpu"].tolist() == [1, 1, 3]
-    assert np.isnan(case.data["a_error"].iloc[0])  # never filled from the future
+    assert np.isnan(case.data["a_error"].iloc[0])  # 미래 값으로 채우지 않는다
     assert case.data["a_error"].tolist()[1:] == [2, 2]
     assert (case.case_id, case.service, case.fault_type, case.repetition) == (
         "ob/adservice_cpu/1",
@@ -106,7 +108,7 @@ def test_normalize_does_not_use_the_future():
     pd.testing.assert_frame_equal(normalize(data).iloc[:200], normalize(changed).iloc[:200])
 
 
-@pytest.mark.skipif(not (DATA_ROOT / "re1-ob").exists(), reason="RE1 data not downloaded")
+@pytest.mark.skipif(not (DATA_ROOT / "re1-ob").exists(), reason="RE1 데이터를 내려받지 않음")
 def test_all_re1_cases_load_and_normalize():
     cases = 0
     for system, directory in iter_case_dirs(DATA_ROOT):
