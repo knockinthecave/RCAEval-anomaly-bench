@@ -1,15 +1,17 @@
+"""피처 추출 테스트: 통계 값, 라벨, 미래 값과 주입 시각 누수가 없는지 확인한다."""
+
 import numpy as np
 import pandas as pd
 import pytest
 
-from rcaeval_bench.data import Case
-from rcaeval_bench.features import (
+from dataset.features import (
     FEATURE_COLUMNS,
     FEATURE_NAMES,
     WINDOWS,
     case_features,
     extract_window,
 )
+from dataset.loader import Case
 
 
 def feature(vector: np.ndarray, name: str) -> float:
@@ -39,7 +41,7 @@ def test_extract_window_statistics_and_aggregates():
 
     assert feature(vector, "cpu_mean_max") == pytest.approx(4.5)
     assert feature(vector, "cpu_mean_min") == pytest.approx(-5.0)
-    assert feature(vector, "cpu_mean_ratio") == pytest.approx(1.0)  # |4.5| and |-5| exceed 3
+    assert feature(vector, "cpu_mean_ratio") == pytest.approx(1.0)  # |4.5|와 |-5|는 3을 넘는다
     assert feature(vector, "cpu_max_max") == pytest.approx(9.0)
     assert feature(vector, "cpu_std_min") == pytest.approx(0.0)
     assert feature(vector, "cpu_slope_max") == pytest.approx(1.0)
