@@ -1,5 +1,7 @@
 """Turn a case into fixed-length window features, independent of the service count."""
 
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 
@@ -58,6 +60,10 @@ def extract_window(times: np.ndarray, values: np.ndarray, kinds: list[str]) -> n
                 present[k] = 1.0
 
     return np.concatenate([aggregated.ravel(), present])
+
+
+def table_path(root: Path, window: int, clip: float = CLIP) -> Path:
+    return root / f"clip_{int(clip):03d}" / f"window_{window:03d}.parquet"
 
 
 def case_features(case: Case, window: int, clip: float = CLIP) -> pd.DataFrame:

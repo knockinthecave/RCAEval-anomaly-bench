@@ -1,6 +1,5 @@
-"""E1 with the z-score baseline: python -m rcaeval_bench.run_zscore [system]"""
+"""E1 with the z-score baseline: python -m rcaeval_bench.run_zscore"""
 
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -13,7 +12,8 @@ from rcaeval_bench.evaluation import (
     pre_injection_peaks,
     zscore_scores,
 )
-from rcaeval_bench.features import WINDOWS
+from rcaeval_bench.features import WINDOWS, table_path
+from rcaeval_bench.preprocess import CLIP, SENSITIVITY_CLIPS
 
 FEATURES = Path("data/features")
 RESULTS = Path("results")
@@ -35,45 +35,46 @@ def summarize(metrics: list[dict], outcomes: pd.DataFrame) -> dict:
     }
 
 
-def main(system: str = "ob") -> None:
+def cross_validate(table: pd.DataFrame, rule: str) -> tuple[dict, pd.DataFrame]:
+    """Test each repetition fold at a threshold taken from the other four."""
+    scores = zscore_scores(table)
+    metrics, outcomes, thresholds = [], [], []
+    for fold in sorted(table["repetition"].unique()):
+        test = table["repetition"] == fold
+        threshold = (
+            fit_threshold(pre_injection_peaks(table[~test], scores[~test]))
+            if rule == "calibrated"
+            else FIXED_SIGMA
+        )
+        fold_metrics, fold_outcomes = evaluate(table[test], scores[test], threshold)
+        metrics.append(fold_metrics)
+        outcomes += [{**o, "fold": fold, "threshold": threshold} for o in fold_outcomes]
+        thresholds.append(threshold)
+
+    outcomes = pd.DataFrame(outcomes)
+    outcomes["delay"] = outcomes["delay"].astype("float64")
+    return {"threshold": np.mean(thresholds), **summarize(metrics, outcomes)}, outcomes
+
+
+def main() -> None:
     rows, per_case = [], []
-    for window in WINDOWS:
-        table = pd.read_parquet(FEATURES / f"window_{window:03d}.parquet")
-        table = table[table["system"] == system].reset_index(drop=True)
-        scores = zscore_scores(table)
-
-        for rule in ("calibrated", "fixed_3sigma"):
-            metrics, outcomes, thresholds = [], [], []
-            for fold in sorted(table["repetition"].unique()):
-                test = table["repetition"] == fold
-                threshold = (
-                    fit_threshold(pre_injection_peaks(table[~test], scores[~test]))
-                    if rule == "calibrated"
-                    else FIXED_SIGMA
-                )
-                fold_metrics, fold_outcomes = evaluate(table[test], scores[test], threshold)
-                metrics.append(fold_metrics)
-                outcomes += [{**o, "fold": fold, "threshold": threshold} for o in fold_outcomes]
-                thresholds.append(threshold)
-
-            outcomes = pd.DataFrame(outcomes)
-            outcomes["delay"] = outcomes["delay"].astype("float64")
-            rows.append(
-                {
-                    "window": window,
-                    "rule": rule,
-                    "threshold": np.mean(thresholds),
-                    **summarize(metrics, outcomes),
-                }
-            )
-            per_case.append(outcomes.assign(window=window, rule=rule))
+    for clip in (CLIP, *SENSITIVITY_CLIPS):
+        for window in WINDOWS:
+            features = pd.read_parquet(table_path(FEATURES, window, clip))
+            for system, table in features.groupby("system", sort=False):
+                for rule in ("calibrated", "fixed_3sigma"):
+                    key = {"clip": int(clip), "system": system, "window": window, "rule": rule}
+                    summary, outcomes = cross_validate(table.reset_index(drop=True), rule)
+                    rows.append({**key, **summary})
+                    per_case.append(outcomes.assign(**key))
 
     RESULTS.mkdir(exist_ok=True)
     summary = pd.DataFrame(rows)
-    summary.to_csv(RESULTS / f"e1_zscore_{system}.csv", index=False)
-    pd.concat(per_case).to_csv(RESULTS / f"e1_zscore_{system}_cases.csv", index=False)
-    print(summary.round(3).to_string(index=False))
+    summary.to_csv(RESULTS / "e1_zscore.csv", index=False)
+    pd.concat(per_case).to_csv(RESULTS / "e1_zscore_cases.csv", index=False)
+    primary = summary[summary["rule"] == "calibrated"].drop(columns="rule")
+    print(primary.sort_values(["window", "system", "clip"]).round(3).to_string(index=False))
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:])
+    main()

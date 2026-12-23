@@ -6,7 +6,8 @@ import pandas as pd
 from rcaeval_bench.data import metric_kind
 
 BASELINE_SECONDS = 120
-CLIP = 20.0
+CLIP = 20.0  # primary results
+SENSITIVITY_CLIPS = (50.0, 100.0)  # reported next to them
 UNIT_FLOOR = 1.0
 RELATIVE_FLOOR = 0.05
 EPSILON = 1e-6
