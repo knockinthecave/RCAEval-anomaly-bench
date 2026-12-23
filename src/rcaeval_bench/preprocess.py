@@ -12,7 +12,7 @@ RELATIVE_FLOOR = 0.05
 EPSILON = 1e-6
 
 
-def normalize(data: pd.DataFrame) -> pd.DataFrame:
+def normalize(data: pd.DataFrame, clip: float = CLIP) -> pd.DataFrame:
     """Return clipped z-scores using only the baseline rows for mean and spread.
 
     Columns with no value at all in the baseline cannot be scaled and are dropped.
@@ -30,4 +30,4 @@ def normalize(data: pd.DataFrame) -> pd.DataFrame:
             floor[column] = UNIT_FLOOR
 
     scale = np.maximum(std, floor)
-    return ((data[baseline.columns] - mean) / scale).clip(-CLIP, CLIP)
+    return ((data[baseline.columns] - mean) / scale).clip(-clip, clip)

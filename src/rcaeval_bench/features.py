@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 
 from rcaeval_bench.data import Case, metric_kind
-from rcaeval_bench.preprocess import BASELINE_SECONDS, normalize
+from rcaeval_bench.preprocess import BASELINE_SECONDS, CLIP, normalize
 
 WINDOWS = (10, 30, 60, 120)
 STRIDE = 5
@@ -60,9 +60,9 @@ def extract_window(times: np.ndarray, values: np.ndarray, kinds: list[str]) -> n
     return np.concatenate([aggregated.ravel(), present])
 
 
-def case_features(case: Case, window: int) -> pd.DataFrame:
+def case_features(case: Case, window: int, clip: float = CLIP) -> pd.DataFrame:
     """Feature table of one case. A window ending at t holds the samples in (t - window, t]."""
-    data = normalize(case.data)
+    data = normalize(case.data, clip)
     times = data.index.to_numpy()
     values = data.to_numpy()
     kinds = [metric_kind(column) for column in data.columns]
