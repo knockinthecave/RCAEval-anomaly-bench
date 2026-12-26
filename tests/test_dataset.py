@@ -99,6 +99,15 @@ def test_normalize_drops_columns_without_baseline_values():
     assert list(normalize(data).columns) == ["a_cpu"]
 
 
+def test_normalize_reads_error_before_its_first_record_as_zero():
+    n = BASELINE_SECONDS
+    data = frame(a_error=[np.nan] * (n + 1) + [2.0], a_cpu=[1.0] * (n + 2))
+    z = normalize(data)
+
+    assert z["a_error"].tolist()[-2:] == [0.0, 2.0]
+    assert (z["a_error"].iloc[:n] == 0).all()
+
+
 def test_normalize_does_not_use_the_future():
     rng = np.random.default_rng(0)
     data = frame(a_cpu=rng.random(300), a_error=rng.random(300))

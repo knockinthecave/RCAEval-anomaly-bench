@@ -32,8 +32,9 @@ def median_ms(call) -> float:
 
 def main() -> None:
     """시스템마다 추출 시간과 모델별 판정 시간을 재서 저장한다."""
+    raise SystemExit("이전 설계(시스템 단위)용이다. 서비스 단위 평가를 구현한 뒤 교체한다.")
     detectors.THREADS = 1
-    features = pd.read_parquet(table_path(Path("data/features"), WINDOW))
+    features = pd.read_parquet(table_path(Path("data/features")))
     directories = dict(reversed(list(iter_case_dirs(Path("data")))))  # 시스템마다 첫 케이스
 
     train = features[oldest_within_fault(features)]
@@ -46,7 +47,7 @@ def main() -> None:
         kinds = [metric_kind(column) for column in data.columns]
 
         def extract(i, times=times, values=values, kinds=kinds):
-            extract_window(times[i : i + WINDOW], values[i : i + WINDOW], kinds)
+            extract_window(times[i : i + WINDOW], values[i : i + WINDOW])
 
         row = {"system": system, "columns": values.shape[1], "extract_ms": median_ms(extract)}
         table = table.reset_index(drop=True)
