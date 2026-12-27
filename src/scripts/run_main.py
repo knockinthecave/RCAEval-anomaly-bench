@@ -37,6 +37,13 @@ def conditions(seeds: range = SEEDS) -> Iterator[tuple[str, int, int]]:
                 yield name, fault_cases, seed
 
 
+def training_table(train: pd.DataFrame, fault_cases: int, seed: int) -> pd.DataFrame:
+    """총 fault_cases건의 장애 사례만 장애로 남긴 학습 테이블. 0이면 그대로 둔다."""
+    if not fault_cases:
+        return train
+    return keep_fault_windows(train, sample_fault_cases(train, PER_GROUP[fault_cases], seed))
+
+
 def run(table: pd.DataFrame, path: Path, seeds: range = SEEDS) -> None:
     """모든 조합을 평가해 케이스 판정을 path에 이어 쓴다."""
     old = oldest_within_fault(table)
@@ -51,11 +58,7 @@ def run(table: pd.DataFrame, path: Path, seeds: range = SEEDS) -> None:
     for name, fault_cases, seed in conditions(seeds):
         if (name, fault_cases, seed) in done:
             continue
-        selected = train
-        if fault_cases:
-            chosen = sample_fault_cases(train, PER_GROUP[fault_cases], seed)
-            selected = keep_fault_windows(train, chosen)
-        score, threshold = train_and_threshold(selected, name, seed)
+        score, threshold = train_and_threshold(training_table(train, fault_cases, seed), name, seed)
         outcomes = evaluate(test, score(test), threshold)
         outcomes = outcomes.assign(
             model=name, fault_cases=fault_cases, seed=seed, threshold=threshold
