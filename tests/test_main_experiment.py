@@ -8,7 +8,7 @@ from test_models import toy_table
 from dataset.features import add_labels
 from evaluation.sampling import keep_fault_windows, sample_fault_cases
 from evaluation.splits import oldest_within_fault
-from scripts import report_main, run_main
+from scripts import report_main, report_threshold, run_main
 
 
 def train_table() -> pd.DataFrame:
@@ -60,3 +60,21 @@ def test_run_resumes_and_report_covers_every_system(tmp_path, monkeypatch):
     common = report_main.common_delays(first)
     assert set(common["against"]) == {"zscore", "isolation_forest"}
     assert np.isfinite(common.loc[common["system"] == "all", "common_cases"]).all()
+
+
+def test_pre_alarm_rates_are_relative_to_the_cases_of_each_system():
+    cases = pd.DataFrame(
+        {
+            "model": "zscore",
+            "fault_cases": 0,
+            "seed": 0,
+            "case_id": ["a", "b", "c", "d"],
+            "system": ["ob", "ob", "ss", "ss"],
+            "status": ["pre_alarm", "missed", "missed", "missed"],
+            "delay": np.nan,
+            "system_detected": False,
+        }
+    )
+    rates = report_threshold.pre_alarm_rates(cases).set_index("system")["rate_mean"]
+
+    assert rates.to_dict() == {"all": 25.0, "ob": 50.0, "ss": 0.0}
