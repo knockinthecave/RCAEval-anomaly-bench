@@ -87,6 +87,7 @@ nav button{font:inherit;background:var(--card);color:var(--fg);border:0;border-r
 <section><h2>D = 120초는 테스트에서 최선이 아니었다</h2><p>RE1, 장애 사례 300건, 75케이스 중 건수</p><table><thead><tr><th>모델</th><th>D</th><th>사전 경보</th><th>놓침</th><th>지연 초</th></tr></thead><tbody><tr><td>Random Forest</td><td>0초</td><td>3.9</td><td>3.3</td><td>30</td></tr><tr><td>Random Forest</td><td>30초</td><td>5.1</td><td>3.9</td><td>30</td></tr><tr><td>Random Forest</td><td>60초</td><td>6.1</td><td>3.9</td><td>35</td></tr><tr><td>Random Forest</td><td>120초 (주 실험)</td><td>7.6</td><td>5.0</td><td>80</td></tr><tr><td>XGBoost</td><td>0초</td><td>5.2</td><td>2.9</td><td>29</td></tr><tr><td>XGBoost</td><td>30초</td><td>4.7</td><td>2.6</td><td>30</td></tr><tr><td>XGBoost</td><td>60초</td><td>5.5</td><td>3.0</td><td>45</td></tr><tr><td>XGBoost</td><td>120초 (주 실험)</td><td>6.5</td><td>5.0</td><td>85</td></tr></tbody></table><p>검증 구간에서는 D=0초의 놓침이 더 많았다. 차이의 원인은 확인하지 않았다.<br>
 테스트를 보고 D를 고치면 같은 테스트로 평가할 수 없어 <b>바꾸지 않았다.</b></p></section>
 <section><h2>한계</h2><ul>
+<li><b>메트릭만 사용.</b> 로그·트레이스는 쓰지 않았고, 결과는 메트릭 기반 탐지에만 해당</li>
 <li>원인 분석용 벤치마크를 이상 탐지에 사용. 장애는 주입한 것</li>
 <li>장애 주입 서비스가 시스템당 5개뿐</li>
 <li>처음 120초가 정상이고, 주입 후 장애가 끝까지 지속된다고 가정</li>
