@@ -6,7 +6,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from dataset.loader import iter_case_dirs, load_case, metric_kind
+from dataset.loader import (
+    RE2_METRIC_FILE,
+    iter_case_dirs,
+    iter_re2_case_dirs,
+    load_case,
+    metric_kind,
+)
 from dataset.preprocess import BASELINE_SECONDS, CLIP, normalize
 
 DATA_ROOT = Path(__file__).parents[1] / "data"
@@ -131,3 +137,18 @@ def test_all_re1_cases_load_and_normalize():
         assert np.nanmax(np.abs(z.to_numpy())) <= CLIP, case.case_id
         cases += 1
     assert cases == 375
+
+
+def test_re2_case_drops_metrics_outside_the_five_kinds(tmp_path):
+    directory = tmp_path / "re2-ss" / "RE2-SS" / "carts_socket" / "1"
+    directory.mkdir(parents=True)
+    (directory / "simple_metrics.csv").write_text(
+        "time,carts_cpu,carts_mem,carts_diskio,carts_socket\n10,1,2,3,4\n11,1,2,3,4\n"
+    )
+    (directory / "inject_time.txt").write_text("11\n")
+
+    [(system, found)] = list(iter_re2_case_dirs(tmp_path))
+    case = load_case(found, system, RE2_METRIC_FILE)
+
+    assert case.case_id == "ss/carts_socket/1"
+    assert list(case.data.columns) == ["carts_cpu", "carts_mem"]

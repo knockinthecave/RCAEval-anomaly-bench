@@ -8,7 +8,18 @@ from test_models import toy_table
 from dataset.features import add_labels
 from evaluation.sampling import keep_fault_windows, sample_fault_cases
 from evaluation.splits import oldest_within_fault
-from scripts import report_main, run_main
+from scripts import (
+    report_aux_a,
+    report_aux_b,
+    report_main,
+    report_re2,
+    report_threshold,
+    run_aux_a,
+    run_aux_b,
+    run_aux_d,
+    run_main,
+    run_re2,
+)
 
 
 def train_table() -> pd.DataFrame:
@@ -60,3 +71,92 @@ def test_run_resumes_and_report_covers_every_system(tmp_path, monkeypatch):
     common = report_main.common_delays(first)
     assert set(common["against"]) == {"zscore", "isolation_forest"}
     assert np.isfinite(common.loc[common["system"] == "all", "common_cases"]).all()
+
+
+def test_pre_alarm_rates_are_relative_to_the_cases_of_each_system():
+    cases = pd.DataFrame(
+        {
+            "model": "zscore",
+            "fault_cases": 0,
+            "seed": 0,
+            "case_id": ["a", "b", "c", "d"],
+            "system": ["ob", "ob", "ss", "ss"],
+            "status": ["pre_alarm", "missed", "missed", "missed"],
+            "delay": np.nan,
+            "system_detected": False,
+        }
+    )
+    rates = report_threshold.pre_alarm_rates(cases).set_index("system")["rate_mean"]
+
+    assert rates.to_dict() == {"all": 25.0, "ob": 50.0, "ss": 0.0}
+
+
+def test_aux_b_at_ten_percent_matches_the_main_experiment(tmp_path, monkeypatch):
+    monkeypatch.setattr(run_main, "PER_GROUP", {6: 1})
+    run_main.run(toy_table(), tmp_path / "main.csv", seeds=range(1))
+    run_aux_b.run(toy_table(), tmp_path / "aux.csv", seeds=range(1))
+    main, aux = pd.read_csv(tmp_path / "main.csv"), pd.read_csv(tmp_path / "aux.csv")
+
+    assert len(aux) == 3 * len(main)
+    assert report_aux_b.mismatches(aux, main) == 0
+    thresholds = aux.groupby(["model", "max_rate"])["threshold"].first().unstack()
+    assert (thresholds[0.05] >= thresholds[0.10]).all()
+    assert (thresholds[0.10] >= thresholds[0.20]).all()
+
+
+def test_aux_d_removes_only_the_excluded_service_and_keeps_normal_windows(tmp_path, monkeypatch):
+    table = toy_table()
+    # 케이스를 번갈아 a, b에 장애를 주입한 것으로 바꾼다.
+    second = table["case_id"].str[-1].astype(int) % 2 == 1
+    table["injected"] = table["service"] == np.where(second, "b", "a")
+    seen = []
+
+    def fake(train, name, seed):
+        seen.append(train)
+        return lambda part: np.zeros(len(part)), 1.0
+
+    monkeypatch.setattr(run_aux_d, "train_and_threshold", fake)
+    run_aux_d.run(table, tmp_path / "d.csv", seeds=range(1))
+    services = run_aux_d.injected_services(table)
+    cases = pd.read_csv(tmp_path / "d.csv")
+
+    excluded = sorted(cases["excluded"].unique())
+    assert len(seen) == 2 * len(excluded)
+    for name, train in zip(excluded, seen, strict=False):
+        faulty = set(train.loc[train["label"] == 1, "case_id"])
+        assert faulty and name not in set(services[list(faulty)])
+        assert (train["label"] == 0).sum() == (seen[0]["label"] == 0).sum()
+    assert (cases["case_id"].map(services) == cases["excluded"]).all()
+    assert cases.groupby("model")["case_id"].nunique().tolist() == [30, 30]
+
+
+def test_aux_a_compares_every_delay_with_the_main_result(tmp_path, monkeypatch):
+    monkeypatch.setattr(run_main, "PER_GROUP", {6: 1})
+    run_main.run(toy_table(), tmp_path / "main.csv", seeds=range(1))
+    run_aux_a.run(toy_table(), tmp_path / "a.csv", seeds=range(1))
+    main, aux = pd.read_csv(tmp_path / "main.csv"), pd.read_csv(tmp_path / "a.csv")
+
+    assert len(aux) == 2 * 3 * 30  # 지도 모델 2개 × D 3개 × 테스트 30케이스
+    table = report_aux_a.compare_delays(aux, main)
+    for _, group in table.groupby("model"):
+        assert group["label_delay"].tolist() == [0, 30, 60, 120]
+
+
+def test_re2_reuses_the_main_thresholds_and_counts_late_detections(tmp_path, monkeypatch):
+    monkeypatch.setattr(run_main, "PER_GROUP", {6: 1})
+    run_main.run(toy_table(), tmp_path / "main.csv", seeds=range(1))
+    main = pd.read_csv(tmp_path / "main.csv")
+    run_re2.run(toy_table(), toy_table(), main, tmp_path / "re2.csv", seeds=range(1))
+    cases = pd.read_csv(tmp_path / "re2.csv")
+
+    assert (
+        cases.groupby("model")["case_id"].nunique().tolist()
+        == [toy_table()["case_id"].nunique()] * 4
+    )
+    late = cases.assign(status="detected", delay=361.0)
+    assert (report_re2.within_limit(late)["status"] == "missed").all()
+    assert set(report_re2.rates(cases)["subset"]) >= {"all", "without_socket"}
+
+    with pytest.raises(SystemExit):
+        changed = main.assign(threshold=main["threshold"] + 1)
+        run_re2.run(toy_table(), toy_table(), changed, tmp_path / "other.csv", seeds=range(1))

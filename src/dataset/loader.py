@@ -15,6 +15,10 @@ import pandas as pd
 # OB는 data.csv뿐이다. SS와 TT의 data.csv는 원시 지표라서 쓰지 않는다.
 METRIC_FILES = {"ob": "data.csv", "ss": "simple_data.csv", "tt": "simple_data.csv"}
 
+RE2_METRIC_FILE = "simple_metrics.csv"
+# RE2에만 있는 지표. 피처의 5종에 없어 버린다.
+UNUSED_METRICS = {"diskio", "socket"}
+
 KINDS = {
     "cpu": "cpu",
     "mem": "mem",
@@ -71,16 +75,27 @@ def iter_case_dirs(data_root: Path) -> Iterator[tuple[str, Path]]:
             yield system, path.parent
 
 
-def load_case(directory: Path, system: str) -> Case:
-    """케이스 폴더 하나를 읽어 정리된 Case로 만든다."""
+def iter_re2_case_dirs(data_root: Path) -> Iterator[tuple[str, Path]]:
+    """RE2 케이스를 (시스템, 폴더) 쌍으로 항상 같은 순서로 돌려준다."""
+    for system in METRIC_FILES:
+        for path in sorted(
+            data_root.glob(f"re2-{system}/RE2-{system.upper()}/*/*/{RE2_METRIC_FILE}")
+        ):
+            yield system, path.parent
+
+
+def load_case(directory: Path, system: str, metric_file: str | None = None) -> Case:
+    """케이스 폴더 하나를 읽어 정리된 Case로 만든다. metric_file이 없으면 RE1 파일을 쓴다."""
     service, fault_type = directory.parent.name.rsplit("_", 1)
     repetition = int(directory.name)
 
-    raw = pd.read_csv(directory / METRIC_FILES[system])
+    raw = pd.read_csv(directory / (metric_file or METRIC_FILES[system]))
     # pandas는 중복된 "time" 열을 "time.1"로 바꾼다. 첫 번째 열을 쓴다.
     raw = raw.drop(columns="time.1", errors="ignore")
     raw = raw.dropna(subset=["time"])
     data = raw.set_index(raw["time"].astype("int64")).drop(columns="time")
+
+    data = data.drop(columns=[c for c in data.columns if c.rsplit("_", 1)[-1] in UNUSED_METRICS])
 
     foreign = FOREIGN_SERVICES.get(f"{system}/{service}_{fault_type}/{repetition}", set())
     data = data.drop(columns=[c for c in data.columns if c.rsplit("_", 1)[0] in foreign])

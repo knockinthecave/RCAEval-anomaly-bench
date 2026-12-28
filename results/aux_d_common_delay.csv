@@ -1,0 +1,7 @@
+model,against,common_cases,delay,against_delay
+random_forest,random_forest,62.1,80.0,80.0
+random_forest,zscore,53.1,77.0,80.0
+random_forest,isolation_forest,37.2,66.0,30.5
+xgboost,xgboost,60.1,85.0,84.0
+xgboost,zscore,52.1,85.0,80.0
+xgboost,isolation_forest,38.0,85.0,30.5

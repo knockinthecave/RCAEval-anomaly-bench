@@ -13,6 +13,15 @@ def train_and_threshold(train: pd.DataFrame, name: str, seed: int) -> tuple[Scor
 
     train에는 add_labels로 붙인 label 열이 있어야 한다.
     """
+    score, peaks = train_and_peaks(train, name, seed)
+    return score, fit_threshold(peaks)
+
+
+def train_and_peaks(train: pd.DataFrame, name: str, seed: int) -> tuple[Scorer, pd.Series]:
+    """전체로 학습한 모델과, 임계값을 정할 케이스별 최고 점수를 돌려준다.
+
+    train에는 add_labels로 붙인 label 열이 있어야 한다.
+    """
     fit = MODELS[name]
     score = fit(train, seed)
     if name == "zscore":  # 학습이 없으므로 그대로 검증 점수가 된다
@@ -21,4 +30,4 @@ def train_and_threshold(train: pd.DataFrame, name: str, seed: int) -> tuple[Scor
         oof = np.full(len(train), np.nan)
         for held in case_folds(train, INNER_FOLDS, seed):
             oof[held] = fit(train[~held], seed)(train[held])
-    return score, fit_threshold(case_peaks(train, oof))
+    return score, case_peaks(train, oof)
