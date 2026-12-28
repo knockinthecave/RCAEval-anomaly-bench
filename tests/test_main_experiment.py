@@ -8,7 +8,18 @@ from test_models import toy_table
 from dataset.features import add_labels
 from evaluation.sampling import keep_fault_windows, sample_fault_cases
 from evaluation.splits import oldest_within_fault
-from scripts import report_aux_b, report_main, report_threshold, run_aux_b, run_aux_d, run_main
+from scripts import (
+    report_aux_a,
+    report_aux_b,
+    report_main,
+    report_re2,
+    report_threshold,
+    run_aux_a,
+    run_aux_b,
+    run_aux_d,
+    run_main,
+    run_re2,
+)
 
 
 def train_table() -> pd.DataFrame:
@@ -117,3 +128,35 @@ def test_aux_d_removes_only_the_excluded_service_and_keeps_normal_windows(tmp_pa
         assert (train["label"] == 0).sum() == (seen[0]["label"] == 0).sum()
     assert (cases["case_id"].map(services) == cases["excluded"]).all()
     assert cases.groupby("model")["case_id"].nunique().tolist() == [30, 30]
+
+
+def test_aux_a_compares_every_delay_with_the_main_result(tmp_path, monkeypatch):
+    monkeypatch.setattr(run_main, "PER_GROUP", {6: 1})
+    run_main.run(toy_table(), tmp_path / "main.csv", seeds=range(1))
+    run_aux_a.run(toy_table(), tmp_path / "a.csv", seeds=range(1))
+    main, aux = pd.read_csv(tmp_path / "main.csv"), pd.read_csv(tmp_path / "a.csv")
+
+    assert len(aux) == 2 * 3 * 30  # 지도 모델 2개 × D 3개 × 테스트 30케이스
+    table = report_aux_a.compare_delays(aux, main)
+    for _, group in table.groupby("model"):
+        assert group["label_delay"].tolist() == [0, 30, 60, 120]
+
+
+def test_re2_reuses_the_main_thresholds_and_counts_late_detections(tmp_path, monkeypatch):
+    monkeypatch.setattr(run_main, "PER_GROUP", {6: 1})
+    run_main.run(toy_table(), tmp_path / "main.csv", seeds=range(1))
+    main = pd.read_csv(tmp_path / "main.csv")
+    run_re2.run(toy_table(), toy_table(), main, tmp_path / "re2.csv", seeds=range(1))
+    cases = pd.read_csv(tmp_path / "re2.csv")
+
+    assert (
+        cases.groupby("model")["case_id"].nunique().tolist()
+        == [toy_table()["case_id"].nunique()] * 4
+    )
+    late = cases.assign(status="detected", delay=361.0)
+    assert (report_re2.within_limit(late)["status"] == "missed").all()
+    assert set(report_re2.rates(cases)["subset"]) >= {"all", "without_socket"}
+
+    with pytest.raises(SystemExit):
+        changed = main.assign(threshold=main["threshold"] + 1)
+        run_re2.run(toy_table(), toy_table(), changed, tmp_path / "other.csv", seeds=range(1))
